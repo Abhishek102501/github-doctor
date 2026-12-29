@@ -1,4 +1,4 @@
-"""Allow ``python -m github_doctor``."""
+"""Allow ``python -m github_doctor`` (same CLI as ``github-doctor``)."""
 
 from .cli import main
 
