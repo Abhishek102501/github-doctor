@@ -1,0 +1,144 @@
+"""Render audit results as terminal text, JSON, or Markdown."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from . import __version__
+from .audit import RepoAudit, Summary
+
+SEVERITY_ICONS = {
+    "critical": "✖",
+    "error": "✖",
+    "warning": "▲",
+    "info": "ℹ",
+}
+
+
+def build_payload(
+    target: str, audits: list[RepoAudit], summary: Summary, skipped: int = 0
+) -> dict[str, Any]:
+    return {
+        "tool": "github-doctor",
+        "version": __version__,
+        "target": target,
+        "summary": summary.to_dict(),
+        "skipped_repos": skipped,
+        "repos": [a.to_dict() for a in audits],
+    }
+
+
+def render_json(
+    target: str, audits: list[RepoAudit], summary: Summary, skipped: int = 0
+) -> str:
+    return json.dumps(build_payload(target, audits, summary, skipped), indent=2)
+
+
+def _sorted(audits: list[RepoAudit]) -> list[RepoAudit]:
+    return sorted(audits, key=lambda a: (a.score, a.name.lower()))
+
+
+def render_text(
+    target: str, audits: list[RepoAudit], summary: Summary, skipped: int = 0
+) -> str:
+    lines: list[str] = []
+    lines.append(f"github-doctor {__version__} — audit of {target}")
+    lines.append("=" * 60)
+    if not audits:
+        lines.append("No repositories to audit.")
+        return "\n".join(lines)
+    for audit in _sorted(audits):
+        lines.append("")
+        lines.append(f"{audit.full_name}  [{audit.score}/100 · {audit.grade}]")
+        if audit.url:
+            lines.append(f"  {audit.url}")
+        meta = []
+        if audit.language:
+            meta.append(audit.language)
+        meta.append(f"★ {audit.stars}")
+        if audit.pushed_at:
+            meta.append(f"last push {audit.pushed_at[:10]}")
+        lines.append("  " + " · ".join(meta))
+        real = [f for f in audit.findings if f.severity != "info"]
+        info = [f for f in audit.findings if f.severity == "info"]
+        if not real:
+            lines.append("  ✔ Healthy — no issues found.")
+        for finding in audit.findings:
+            icon = SEVERITY_ICONS.get(finding.severity, "•")
+            suffix = f" (-{finding.deduction})" if finding.deduction else ""
+            lines.append(f"  {icon} [{finding.severity}] {finding.message}{suffix}")
+            lines.append(f"      Fix: {finding.fix}")
+        if info and not real:
+            pass  # info findings already printed above
+    lines.append("")
+    lines.append("-" * 60)
+    lines.append(
+        f"Summary: {summary.total} repo(s) · average score "
+        f"{summary.average_score:.1f}/100 (grade {summary.grade}) · "
+        f"{summary.healthy} healthy"
+    )
+    if skipped:
+        lines.append(f"Skipped {skipped} repo(s) (forks/archived; use flags to include).")
+    if summary.issue_counts:
+        top = ", ".join(
+            f"{code} ×{count}"
+            for code, count in sorted(
+                summary.issue_counts.items(), key=lambda kv: -kv[1]
+            )
+        )
+        lines.append(f"Top issues: {top}")
+    return "\n".join(lines)
+
+
+def render_markdown(
+    target: str, audits: list[RepoAudit], summary: Summary, skipped: int = 0
+) -> str:
+    lines: list[str] = []
+    lines.append(f"# github-doctor report — {target}")
+    lines.append("")
+    lines.append(
+        f"**{summary.total} repo(s)** · average score "
+        f"**{summary.average_score:.1f}/100 (grade {summary.grade})** · "
+        f"{summary.healthy} healthy"
+    )
+    if skipped:
+        lines.append("")
+        lines.append(f"_Skipped {skipped} repo(s) (forks/archived)._")
+    lines.append("")
+    lines.append("| Repo | Score | Grade | Issues |")
+    lines.append("| --- | ---: | :---: | --- |")
+    for audit in _sorted(audits):
+        issues = ", ".join(
+            f.code for f in audit.findings if f.severity != "info"
+        ) or "—"
+        name = f"[{audit.full_name}]({audit.url})" if audit.url else audit.full_name
+        lines.append(f"| {name} | {audit.score} | {audit.grade} | {issues} |")
+    lines.append("")
+    lines.append("## Findings")
+    for audit in _sorted(audits):
+        lines.append("")
+        lines.append(f"### {audit.full_name} — {audit.score}/100 ({audit.grade})")
+        if not audit.findings:
+            lines.append("")
+            lines.append("✔ Healthy — no issues found.")
+            continue
+        lines.append("")
+        for finding in audit.findings:
+            suffix = f" (-{finding.deduction})" if finding.deduction else ""
+            lines.append(
+                f"- **{finding.severity}** `{finding.code}`{suffix}: "
+                f"{finding.message}"
+            )
+            lines.append(f"  - Fix: {finding.fix}")
+    if summary.issue_counts:
+        lines.append("")
+        lines.append("## Top issues")
+        lines.append("")
+        for code, count in sorted(
+            summary.issue_counts.items(), key=lambda kv: -kv[1]
+        ):
+            lines.append(f"- `{code}` ×{count}")
+    lines.append("")
+    lines.append(f"_Generated by github-doctor {__version__}._")
+    return "\n".join(lines)

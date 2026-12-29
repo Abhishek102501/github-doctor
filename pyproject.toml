@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "github-doctor"
+version = "1.0.0"
+description = "CLI that audits GitHub repositories for missing descriptions, topics, homepages, READMEs, licenses, staleness and more."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Abhishek Dubey" }]
+keywords = ["github", "cli", "audit", "repository", "health-check"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Environment :: Console",
+]
+dependencies = []
+
+[project.scripts]
+github-doctor = "github_doctor.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Abhishek102501/github-doctor"
+Repository = "https://github.com/Abhishek102501/github-doctor"
+
+[tool.setuptools]
+packages = ["github_doctor"]
